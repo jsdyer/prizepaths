@@ -1,92 +1,87 @@
-"""Exercise the built starter at a project subpath in Chromium."""
+"""Smoke test the saved catalogue under its GitHub Pages path."""
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+import os
 import shutil
-import tempfile
-import sys
-import threading
+from tempfile import TemporaryDirectory
+from threading import Thread
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "scripts"))
-from build import build
 
 
-class QuietHandler(SimpleHTTPRequestHandler):
+class Quiet(SimpleHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
 
+def check(browser, base, width, path, live=False):
+    page = browser.new_page(viewport={"width": width, "height": 925}, ignore_https_errors=live)
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.add_init_script("Object.defineProperty(navigator,'globalPrivacyControl',{get:()=>true})")
+    if not live:
+        page.route("**/assets/tool-*", lambda r: r.fulfill(status=200, content_type="text/javascript", body=""))
+    page.goto(base, wait_until="domcontentloaded")
+    page.wait_for_selector("#person", timeout=30000)
+    print(width, page.inner_text("#person"), page.inner_text("#status"), flush=True)
+    assert page.inner_text("#person") == "Donna Strickland"
+    assert page.locator("#list [aria-current]").count() == 1
+    assert page.locator("#plot button").count() > 10
+    page.screenshot(path=path / f"{width}-first.png")
+    page.locator("#examples button").first.click()
+    assert page.input_value("#country") == "Canada"
+    assert "Waterloo" in page.inner_text("#trail")
+    page.select_option("#field", label="Physics")
+    page.locator('[data-decade="2010"]').click()
+    assert page.input_value("#period") == "2010"
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.fill("#institution", "Waterloo")
+    assert page.inner_text("#person") == "Donna Strickland"
+    assert "1 entry" in page.inner_text("#status")
+    shared = page.url
+    page.screenshot(path=path / f"{width}-filtered.png")
+    page.reload(wait_until="domcontentloaded")
+    page.wait_for_selector("#person")
+    assert page.url == shared and "Waterloo" == page.input_value("#institution")
+    page.locator("#related button").first.click()
+    assert page.inner_text("#person") != "Donna Strickland"
+    page.go_back()
+    assert page.inner_text("#person") == "Donna Strickland"
+    page.click("#clear")
+    page.fill("#q", "insulin")
+    assert "Banting" in page.inner_text("#list")
+    with page.expect_download() as d:
+        page.click("#csv")
+    assert b"Banting" in d.value.path().read_bytes()
+    page.fill("#q", "xNoSuchDiscoveryx")
+    assert page.is_visible("#no-results") and not page.is_visible("#profile")
+    page.click("#again")
+    page.click("#random")
+    assert " / " in page.inner_text("#rank")
+    page.locator("#examples button").last.click()
+    assert "other awards" in page.inner_text("#related").lower()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    assert not errors, errors
+    page.close()
+
+
 def main():
-    screenshots = ROOT / "browser-checks"
-    screenshots.mkdir(exist_ok=True)
-    with tempfile.TemporaryDirectory() as temporary:
-        shutil.copytree(ROOT / "dist", Path(temporary) / "example-tool")
-        example = Path(temporary) / "preset-fixture"
-        example.mkdir()
-        shutil.copytree(ROOT / "web", example / "web")
-        shutil.copytree(ROOT / "examples/common-pages", example / "common-pages")
-        for name in ("tool.json", "README.md"):
-            shutil.copyfile(ROOT / name, example / name)
-        build(example)
-        server = ThreadingHTTPServer(("127.0.0.1", 0), partial(QuietHandler, directory=temporary))
-        threading.Thread(target=server.serve_forever, daemon=True).start()
+    shot = ROOT / "browser-checks"
+    shot.mkdir(exist_ok=True)
+    with TemporaryDirectory() as tmp, sync_playwright() as p:
+        shutil.copytree(ROOT / "dist", Path(tmp) / "prizepaths")
+        server = ThreadingHTTPServer(("127.0.0.1", 0), partial(Quiet, directory=tmp))
+        Thread(target=server.serve_forever, daemon=True).start()
         try:
-            with sync_playwright() as p:
-                browser = p.chromium.launch()
-                page = browser.new_page(viewport={"width": 1280, "height": 1000})
-                errors = []
-                page.on("pageerror", lambda error: errors.append(str(error)))
-                page.goto(f"http://127.0.0.1:{server.server_port}/example-tool/")
-                assert page.locator("#input").input_value() == "Halifax\nLangley\nHalifax\nVancouver"
-                assert page.locator("#output").input_value() == "Halifax\nLangley\nVancouver"
-                assert "1 duplicate removed" in page.locator("#status").inner_text()
-                page.locator("#input").fill('<img src=x onerror="alert(1)">\n<img src=x onerror="alert(1)">')
-                assert page.locator("#output").input_value() == '<img src=x onerror="alert(1)">'
-                assert page.locator("img").count() == 0
-                page.locator("#clear").click()
-                assert page.locator("#output").input_value() == ""
-                assert "Paste one item per line" in page.locator("#status").inner_text()
-                page.locator("#sample").click()
-                assert page.locator("#output").input_value() == "Halifax\nLangley\nVancouver"
-                page.screenshot(path=str(screenshots / "desktop.png"), full_page=True)
-                page.set_viewport_size({"width": 390, "height": 844})
-                page.goto(f"http://127.0.0.1:{server.server_port}/example-tool/")
-                assert page.locator("#input").bounding_box()["y"] < 844
-                assert page.locator("#output").input_value() == "Halifax\nLangley\nVancouver"
-                assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
-                page.screenshot(path=str(screenshots / "mobile.png"), full_page=True)
-                page.goto(f"http://127.0.0.1:{server.server_port}/preset-fixture/dist/remove-duplicate-cities/")
-                assert page.locator("#output").input_value() == "Vancouver\nHalifax\nCharlottetown"
-                page.locator("#input").fill("Surrey\nSurrey\nOttawa")
-                assert page.locator("#output").input_value() == "Surrey\nOttawa"
-                page.get_by_role("button", name="Restore example").click()
-                assert page.locator("#output").input_value() == "Vancouver\nHalifax\nCharlottetown"
-                page.goto(f"http://127.0.0.1:{server.server_port}/example-tool/")
-                for mode in ("light", "dark"):
-                    page.emulate_media(color_scheme=mode)
-                    for theme in ("forest", "clay", "orchid", "lagoon", "cobalt"):
-                        ratios = page.evaluate("""theme => {
-                          document.documentElement.dataset.theme = theme;
-                          function luminance(rgb) {
-                            const values = rgb.match(/[0-9]+/g).slice(0,3).map(n => n/255)
-                              .map(c => c <= .04045 ? c/12.92 : ((c+.055)/1.055)**2.4);
-                            return .2126*values[0]+.7152*values[1]+.0722*values[2];
-                          }
-                          return [['body','body'],['#status','section'],['#input','#input'],['#sample','#sample']]
-                            .map(([fg,bg]) => {
-                              const a=luminance(getComputedStyle(document.querySelector(fg)).color);
-                              const b=luminance(getComputedStyle(document.querySelector(bg)).backgroundColor);
-                              return (Math.max(a,b)+.05)/(Math.min(a,b)+.05);
-                            });
-                        }""", theme)
-                        assert min(ratios) >= 4.5, (theme, mode, ratios)
-                assert not errors, errors
-                browser.close()
-            print("Browser checks passed: project subpath, sample, clear, safe text and mobile layout")
+            browser = p.chromium.launch(executable_path=os.environ.get("CHROME_BIN"))
+            for width in (360, 1280):
+                check(browser, f"http://127.0.0.1:{server.server_port}/prizepaths/", width, shot)
+            browser.close()
         finally:
             server.shutdown()
+            server.server_close()
 
 
 if __name__ == "__main__":

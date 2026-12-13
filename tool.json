@@ -1,16 +1,52 @@
 {
-  "id": "coolcode-tool-template",
-  "title": "CoolCode Tool Starter",
-  "description": "A browser-only example that trims lines and removes exact duplicates.",
-  "category": "security",
-  "tags": ["text", "lines", "duplicates"],
-  "icon": "scan-search",
-  "url": "/coolcode-tool-template/",
-  "source": "https://github.com/jsdyer/coolcode-tool-template",
+  "id": "prizepaths",
+  "title": "Prize Paths",
+  "description": "Explore Nobel laureates by birthplace, university, field or decade. Follow the work behind each award and see who shared it.",
+  "category": "explorers",
+  "tags": [
+    "Nobel Prize",
+    "laureates",
+    "university",
+    "Canada",
+    "birthplaces",
+    "discoveries",
+    "physics",
+    "chemistry",
+    "medicine",
+    "peace",
+    "literature",
+    "economics",
+    "research",
+    "Donna Strickland",
+    "insulin"
+  ],
+  "icon": "library-big",
+  "url": "/prizepaths/",
+  "source": "https://github.com/jsdyer/prizepaths",
   "hosting": "project",
   "access": "browser",
   "data_info": {
-    "mode": "local",
-    "detail": "The browser reads the text you paste and compares its lines."
+    "mode": "snapshot",
+    "detail": "Nobel Prize Outreach lists birthplaces, prize motivations and affiliations at the time of each award.",
+    "cadence": "Weekly",
+    "probes": [
+      {
+        "label": "Source checked",
+        "url": "https://coolcode.ca/prizepaths/data/status.json",
+        "path": [
+          "checked_at"
+        ],
+        "count_at": {
+          "path": [
+            "count"
+          ],
+          "unit": "laureates"
+        }
+      }
+    ]
+  },
+  "dataset": {
+    "title": "Nobel laureates, award motivations and affiliations",
+    "section": "sources"
   }
 }

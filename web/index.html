@@ -1,40 +1,128 @@
 <!doctype html>
-<html lang="en-CA" data-theme="forest">
+<html lang="en-CA" data-theme="orchid">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="description" content="{{DESCRIPTION}}">
-  <title>{{TITLE}} · CoolCode</title>
+  <meta name="referrer" content="no-referrer">
+  <title>Prize Paths · Explore laureates by birthplace and university · CoolCode</title>
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./style.css">
   <script type="module" src="./app.mjs"></script>
   {{VISIT_COUNTER}}
 </head>
 <body data-tool-id="{{TOOL_ID}}">
   <a class="skip" href="#main">Skip to content</a>
-  <header><a href="https://coolcode.ca/">← CoolCode.ca</a><a href="{{SOURCE_URL}}">Source &amp; instructions ↗</a></header>
+  <header><a href="https://coolcode.ca/">← CoolCode.ca</a><a href="{{SOURCE_URL}}">Source &amp; instructions</a></header>
   <main id="main">
-    <h1>{{TITLE}}</h1>
-    <p class="intro">{{DESCRIPTION}}</p>
-    {{COMMITMENTS}}
-    <section aria-labelledby="example-title">
-      <h2 id="example-title">Remove duplicate lines</h2>
-      <p>Edit the city names or paste your own list, one item per line. The first copy of each line keeps its place.</p>
-      <p id="status" role="status" aria-live="polite">3 unique lines. 1 duplicate removed.</p>
-      <div class="panels">
-        <div><label for="input">Original lines</label><textarea id="input" rows="5" maxlength="100000" spellcheck="false" placeholder="Paste one item per line">Halifax
-Langley
-Halifax
-Vancouver</textarea></div>
-        <div><label for="output">Cleaned lines</label><textarea id="output" rows="5" readonly spellcheck="false">Halifax
-Langley
-Vancouver</textarea></div>
+    <section class="mast">
+      <div>
+        <h1>{{TITLE}}</h1>
+        <p class="intro">{{DESCRIPTION}}</p>
+        {{COMMITMENTS}}
       </div>
-      <div class="actions"><button id="sample" type="button">Restore example</button><button id="clear" type="button">Clear</button><button id="copy" type="button" hidden>Copy result</button></div>
-      <noscript><p>This tool needs JavaScript to process your text. The source is available above.</p></noscript>
+      <svg class="orbits" aria-hidden="true" viewBox="0 0 384 136" fill="none">
+        <defs>
+          <path id="star" d="M0 -16Q1 -1 16 0Q1 1 0 16Q-1 1 -16 0Q-1 -1 0 -16" fill="#ffce75"/>
+          <g id="curves" stroke="currentColor" stroke-width=".8">
+            <path d="M0 110C160 110 168 12 322 12"/><path d="M0 106C160 106 168 16 322 16"/>
+            <path d="M0 102C160 102 168 20 322 20"/><path d="M0 98C160 98 168 24 322 24"/>
+            <path d="M0 94C160 94 168 28 322 28"/><path d="M0 90C160 90 168 32 322 32"/>
+          </g>
+        </defs>
+        <use href="#curves" color="#afa0ff" x="26"/>
+        <use href="#curves" color="#70c6cf" transform="translate(52 145) scale(1 -1)"/>
+        <use href="#star" transform="translate(189 63) scale(2.4)"/><use href="#star" x="26" y="100"/>
+        <use href="#star" x="346" y="21"/><use href="#star" transform="translate(315 110) scale(.64)"/>
+        <circle cx="127" cy="41" r="3" fill="#fff"/><circle cx="230" cy="89" r="3" fill="#fff"/>
+      </svg>
     </section>
+    <noscript>Turn on JavaScript to filter the records, or use the official links under Sources.</noscript>
+    <p id="load" role="status">Opening the catalogue…</p>
+    <div id="workspace" hidden>
+      <form id="filters" role="search" aria-label="Search laureates" autocomplete="off">
+        <div class="primary">
+          <label class="search">Name, discovery or keyword<input id="q" type="search" placeholder="Try Curie, DNA, Waterloo or 1923"></label>
+          <label>Field<select id="field"><option value="">All fields</option></select></label>
+          <label>Decade<select id="period"><option value="">All decades</option></select></label>
+          <button id="toggle" aria-controls="places" aria-expanded="false" type="button">Places &amp; universities +</button>
+          <button id="clear" type="button">Reset</button>
+        </div>
+        <div id="places" hidden>
+          <div class="secondary">
+            <label>Country of birth<select id="country"><option value="">Any country</option></select></label>
+            <label>Birthplace<input type="search" id="city" placeholder="City or town" list="cities"></label>
+            <label>University or institution<input type="search" id="institution" list="schools" placeholder="Type part of a name"></label>
+            <label>Affiliation country<select id="based"><option value="">Any country</option></select></label>
+            <label>Laureates<select id="kind">
+              <option value="">Everyone</option><option value="people">Individuals</option><option value="organizations">Organizations</option>
+              <option value="across">Across borders</option><option value="repeat">Repeat winners</option>
+            </select></label>
+          </div>
+          <p>Places use current labels where available. “Across borders” finds an affiliation outside the country of birth. An affiliation is recorded at award time and may differ from where someone studied.</p>
+          <datalist id="schools"></datalist><datalist id="cities"></datalist>
+        </div>
+        <div id="examples"></div>
+      </form>
+      <div class="summary">
+        <p id="status" role="status" aria-live="polite"></p>
+        <div class="tools"><button id="copy">Copy view</button><a id="csv" download="prize-paths.csv">Save CSV</a></div>
+        <span id="copied" role="status"></span>
+      </div>
+      <div class="columns">
+        <div>
+          <div id="selection">
+            <article id="profile" tabindex="-1" aria-label="Selected award">
+              <div class="folio">
+                <span id="badge"></span><span id="rank"></span>
+              </div>
+              <h2 id="person"></h2>
+              <p id="full"></p>
+              <blockquote id="motivation"></blockquote>
+              <div id="trail"></div>
+              <div id="related"></div>
+              <div class="bottom">
+                <a href="https://www.nobelprize.org/" rel="noreferrer" id="facts">Official record</a>
+                <button id="previous" aria-label="Previous award">←</button>
+                <button id="random">Surprise me</button>
+                <button id="next" aria-label="Next award">→</button>
+              </div>
+            </article>
+          </div>
+          <div id="no-results" hidden>
+            <h2>No match for these filters</h2>
+            <p>Try a shorter spelling or remove a filter. Peace and Literature records often have no institution listed.</p>
+            <button id="again">Browse all awards</button>
+          </div>
+        </div>
+        <div>
+          <section id="history">
+            <div class="section-head"><h2>By decade</h2><button id="all-years">All decades</button></div>
+            <p id="range"></p>
+            <div id="plot" role="group" aria-label="Filter by award decade"></div>
+          </section>
+          <section id="browse" aria-label="Matching awards">
+            <div class="section-head"><h2>Explore the list</h2>
+              <select id="order" aria-label="Order results"><option value="">Newest first</option><option value="earliest">Oldest first</option><option value="name">By name</option></select>
+            </div>
+            <div class="pages"><button id="back">Previous</button><span id="page"></span><button id="forward">Next</button></div>
+            <div id="list"></div>
+          </section>
+        </div>
+      </div>
+    </div>
     <!-- common-use-links -->
-    <aside aria-label="Privacy"><strong>Stays on your device.</strong> The browser processes your text in this tab. Reloading clears it.</aside>
+    <section id="sources" aria-labelledby="source-title">
+      <h2 id="source-title">Sources and counting</h2>
+      <p id="edition"></p>
+      <p><a href="https://api.nobelprize.org/2.1/laureates?limit=2000">Nobel Prize Outreach · laureates API</a> ·
+      <a href="https://www.nobelprize.org/about/terms-of-use-for-api-nobelprize-org-and-data-nobelprize-org/">CC0 and service terms</a> ·
+      <a href="./data/awards.json">Saved records</a></p>
+      <p>Each entry pairs one laureate with one award. A prize shared by three people makes three entries. A repeat winner appears in several entries but counts once as a laureate. Prizes count distinct year and field pairs, including the Sveriges Riksbank Prize in Economic Sciences in Memory of Alfred Nobel.</p>
+      <p>The catalogue includes organizations and records marked declined or restricted. Country of birth and affiliation do not establish citizenship. The field and date refer to the prize. A discovery may have happened much earlier. The latest decade is still in progress.</p>
+      <p>This independent CoolCode project uses English records, with formatting simplified. Filters run in this tab. The link to your view includes the search terms. Opening an official record takes you to NobelPrize.org.</p>
+    </section>
   </main>
-  <footer>Part of <a href="https://coolcode.ca/">the CoolCode collection</a>. {{ISSUE_LINK}}</footer>
+  <footer>By Jeffrey Dyer · <a href="https://coolcode.ca/">CoolCode.ca</a> · {{ISSUE_LINK}}</footer>
 </body>
 </html>
